@@ -8,7 +8,7 @@ Author URI: http://katieseaborn.com/
 Author: Katie Seaborn
 Requires at least: 3.0.4
 Tested up to: 3.1.1
-Stable tag: 3.0.1
+Stable tag: 3.0.2
 
 Zotpress displays your Zotero citations on Wordpress.
 
@@ -27,7 +27,7 @@ Zotpress displays your Zotero citations on Wordpress.
 * Let visitors download your publications
 * And more!
 
-Tested in Firefox 4 (Mac/Win), IE7 and IE8.
+Tested in Firefox 4, Safari 5, IE7 and IE8.
 
 = Requirements =
 jQuery included in your theme, cUrl [preferably] or file_get_contents enabled on your server.  Optional, but recommended: OAuth enabled on your server.
@@ -158,6 +158,10 @@ The F.A.Q. can be found on the "Help" page of every Zotpress install. If you hav
 * Styles in IE refined.
 * Conditional OAuth messages implemented.
 
+= 3.0.2 =
+* Meta box fixed in IE and Safari.
+* Styles fixed in IE and Safari.
+
 == Upgrade Notice ==
 
 = 1.2 =
@@ -207,3 +211,6 @@ Major release! OAuth, convenient "Zotpress Reference" meta box, friendly lag han
 
 = 3.0.1 =
 Sidebar widget fixed.
+
+= 3.0.2 =
+Meta box now working in IE and Safari!
