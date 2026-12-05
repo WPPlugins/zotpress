@@ -1,43 +1,135 @@
-            <h3>Add a Zotero Account</h3>
-            
-            <form action="<? echo $_SERVER['PHP_SELF']; ?>" method="post" name="zp-Add" id="zp-Add">
-            
+<?php if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly ?>
+
+            <h3><?php esc_html_e('Add a Zotero Account','zotpress'); ?></h3>
+
+            <?php //$phpSelf = htmlspecialchars($_SERVER["PHP_SELF"], ENT_QUOTES, "utf-8"); ?>
+            <?php 
+            $phpSelf = false;
+            if ( isset($_SERVER["PHP_SELF"]) )
+                $phpSelf = sanitize_url(wp_unslash($_SERVER["PHP_SELF"], ENT_QUOTES, "utf-8"));
+            ?>
+
+            <form action="<?php echo esc_url($phpSelf); ?>" method="post" id="zp-Add" name="zp-Add">
+
                 <fieldset>
-                    <input id="ZOTPRESS_PLUGIN_URL" name="ZOTPRESS_PLUGIN_URL" type="hidden" value="<?php echo ZOTPRESS_PLUGIN_URL; ?>" />
-                
-                    <div>
-                        <label for="account_type" class="required">Account Type</label>
-                        <select id="account_type" name="account_type">
+                    <input class="ZOTPRESS_PLUGIN_URL" name="ZOTPRESS_PLUGIN_URL" type="hidden" value="<?php echo esc_url(ZOTPRESS_PLUGIN_URL); ?>" />
+
+                    <div class="field">
+                        <label for="account_type" class="required" title="<?php esc_html_e('Account Type','zotpress'); ?>"><?php esc_html_e('Account Type','zotpress'); ?></label>
+                        <select id="account_type" name="account_type" tabindex="1">
                             <option value="users">User</option>
                             <option value="groups">Group</option>
                         </select>
                     </div>
-                
-                    <div>
-                        <label for="api_user_id" class="zp-Help required" title="Your User ID is listed on the Zotero 'Feeds/API' page under 'Settings', right under the 'Feeds/API Settings' heading. Group IDs are found in the group's URL, after &quot;groups&quot;. Both should be a number 1-6+ digits in length."><span id="zp-ID-Label">User ID</span></label>
-                        <input id="api_user_id" name="api_user_id" type="text" />
+
+                    <div class="field">
+                        <label for="api_user_id" class="required" title="<?php esc_html_e('API User ID','zotpress'); ?>"><?php esc_html_e('API User ID','zotpress'); ?></label>
+                        <input id="api_user_id" name="api_user_id" type="text" tabindex="2">
+						<aside>
+							<p>
+                                <?php echo sprintf(
+                                    wp_kses(
+                                        /* translators: s: Zotero API URL */
+                                        __( 'The API User ID for <strong>User</strong> (individual, personal) accounts can be found on the <a href="%s" target="_blank">Zotero Settings > Keys</a> page, right above where you create a new key. ', 'zotpress' ),
+                                        array(
+                                            'a' => array(
+                                                'href' => array()
+                                            ),
+                                            'strong' => array()
+                                        )
+                                    ), esc_url( 'https://www.zotero.org/settings/keys' )
+                                );
+
+                                echo sprintf(
+                                    wp_kses(
+                                        /* translators: s: Zotero Groups URL */
+                                        __( 'The API User ID for <strong>Group</strong> accounts can be found on the <a href="%s" target="_blank">Zotero Group</a> page. Hover over the title of a group or click the title of the group to see the URL; the API User ID is the number in the URL.', 'zotpress' ),
+                                        array(
+                                            'a' => array(
+                                                'href' => array()
+                                            ),
+                                            'strong' => array()
+                                        )
+                                    ), esc_url( 'https://www.zotero.org/groups/' )
+                                );
+                                ?>
+							</p>
+						</aside>
                     </div>
-                
-                    <div class="zp-public_key">
-                        <label for="public_key" class="zp-Help<?php if ($oauth_is_not_installed){ echo " required"; } ?>" title="<?php if (!$oauth_is_not_installed){ ?><strong>You can create a key using OAuth <u>after</u> you've added your account.</strong><?php } else { ?><strong>You are rquired to create a private key to use Zotpress. You can create one on the Zotero website.</strong><?php } ?><br />If you've already created a key, you can find it at 'Settings > Feeds/API' on the Zotero website. Make sure that 'Allow third party access' is checked."><span>Private Key</span></label>
-                        <input id="public_key" name="public_key" type="text" />
+
+                    <div class="field zp-public_key">
+                        <label for="public_key" class="zp-Help required" title="<?php esc_html_e('Private Key','zotpress'); ?>"><?php esc_html_e('Private Key','zotpress'); ?></label>
+                        <input id="public_key" name="public_key" type="text" tabindex="3" />
+						<aside>
+							<p>
+                                <?php esc_html_e('A private key is required for Zotpress to make requests to Zotero from WordPress. ','zotpress');                                
+
+                                if ( isset( $oauth_is_not_installed )
+                                        && $oauth_is_not_installed === false )
+                                {
+                                    echo '<strong>';
+                                    echo wp_kses(
+                                        __( "You can create a key using OAuth <u>after</u> you've added your account.", 'zotpress' ),
+                                        array(
+                                            'u' => array(),
+                                            'strong' => array()
+                                        )
+                                    );
+                                    echo '</strong>';
+                                }
+                                else
+                                {
+                                    echo sprintf(
+                                        wp_kses(
+                                            /* translators: s: Zotero API URL */
+                                            __( 'Go to the <a href="%s" target="_blank">Zotero Settings > Keys</a> page and choose <strong>"Create new private key."</strong>', 'zotpress' ),
+                                            array(
+                                                'a' => array(
+                                                    'href' => array()
+                                                ),
+                                                'strong' => array()
+                                            )
+                                        ), esc_url( 'https://www.zotero.org/settings/keys' )
+                                    );
+                                }
+
+                                echo sprintf(
+                                    wp_kses(
+                                        /* translators: s: Zotero Groups URL */
+                                        __( 'If you\'ve already created a key, you can find it on the <a href="%s" target="_blank">Zotero Settings > Keys</a> page. Make sure that <strong>"Allow library access"</strong> is checked. For groups, make sure the Default Group Permissions or Specific Group Permissions are set to "<strong>Read Only</strong>" or "Read/Write." ', 'zotpress' ),
+                                        array(
+                                            'a' => array(
+                                                'href' => array()
+                                            ),
+                                            'strong' => array()
+                                        )
+                                    ), esc_url( 'https://www.zotero.org/settings/keys' )
+                                );
+                                ?>
+							</p>
+						</aside>
                     </div>
-                
-                    <div>
-                        <label for="nickname" class="zp-Help" title="Your API User/Group ID can be hard to recognize. Make it easier for yourself by giving your account a nickname."><span>Nickname</span></label>
-                        <input id="nickname" name="nickname" type="text" />
+
+                    <div class="field last">
+                        <label for="nickname" class="zp-Help" title="<?php esc_html_e('Nickname','zotpress'); ?>"><span><?php esc_html_e('Nickname','zotpress'); ?></span></label>
+                        <input id="nickname" name="nickname" type="text" tabindex="4" />
+						<aside>
+							<p>
+								<?php esc_html_e('Your API User ID can be hard to remember. Make it easier for yourself by giving your account a nickname.','zotpress'); ?>
+							</p>
+						</aside>
                     </div>
-                
-                    <div class="last">
-                        <input id="zp-Connect" name="zp-Connect" class="button-primary" type="submit" value="Submit" />
+
+                    <div class="proceed">
+                        <input id="zp-Connect" name="zp-Connect" class="button-primary" type="submit" value="<?php esc_html_e('Validate','zotpress'); ?>" tabindex="5" />
                     </div>
-                    
+
                     <div class="message">
                         <div class="zp-Loading">loading</div>
-                        <div class="zp-Errors"><p>Errors!</p></div>
-                        <div class="zp-Success"><p>Success!</p></div>
+                        <div class="zp-Errors"><p><?php esc_html_e('Errors','zotpress'); ?>!</p></div>
+                        <div class="zp-Success"><p><?php esc_html_e('Success','zotpress'); ?>!</p></div>
                     </div>
-                    
+
                 </fieldset>
-                
+
             </form>

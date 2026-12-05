@@ -1,105 +1,86 @@
-<?php if (!isset( $_GET['setupstep'] )) { ?>
+<?php 
+
+if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
+
+if ( ! isset( $_GET['setupstep'] ) ) { ?>
 
     <div id="zp-Setup">
-        
-        <h1>Zotpress Setup</h1>
-        
-        <div id="zp-Setup-ProcessBar">
-            <div id="step-1" class="current">Step 1: Sync Account</div>
-            <div id="step-2">Step 2: Default Options</div>
-            <div id="step-3">Step 3: Import</div>
-        </div>
-        
-        <div id="zp-Setup-Step">
-            
+
+        <div id="zp-Zotpress-Navigation">
+
+            <div id="zp-Icon">
+                <img src="<?php echo esc_url(ZOTPRESS_PLUGIN_URL); ?>/images/icon-64x64.png" title="Zotero + WordPress = Zotpress">
+            </div>
+
+            <div class="nav">
+                <div id="step-1" class="nav-item nav-tab-active"><strong>1.</strong> 
+                    <?php echo esc_html('Validate Account','zotpress'); ?>
+                </div>
+                <div id="step-2" class="nav-item"><strong>2.</strong>
+                    <?php echo esc_html('Default Options','zotpress'); ?>
+                </div>
+            </div>
+
+        </div><!-- #zp-Zotpress-Navigation -->
+
+        <div id="zp-Setup-Step"><?php
+
+            $zp_check_curl = (int) function_exists('curl_version');
+            $zp_check_streams = (int) function_exists('stream_get_contents');
+            $zp_check_fsock = (int) function_exists('fsockopen');
+            if ( ($zp_check_curl + $zp_check_streams + $zp_check_fsock) <= 1 ) { ?>
+                
+                <div id="zp-Setup-Check" class="error">
+                    <p>
+                        <strong><?php echo esc_html('Warning','zotpress'); ?>!</strong> 
+                        <?php echo esc_html('Zotpress requires at least one of the following to work: cURL, fopen with Streams (PHP 5), or fsockopen. You will not be able to use Zotpress until your administrator or tech support has set up one of these options. cURL is recommended.','zotpress'); ?>
+                    </p>
+                </div>
+            <?php } ?>
+
             <div id="zp-AddAccount-Form" class="visible">
-                <?php include('admin.accounts.addform.php'); ?>
+                <?php include(__DIR__ . '/admin.accounts.addform.php'); ?>
             </div>
-            
-            <h3>Where do I get a private key?</h3>
-            
-            <p>
-               You can generate a private key manually through the <a href="http://www.zotero.org/">Zotero</a> website. Go to <strong>Settings > Feeds/API</strong> and choose "Create new private key."
-            </p>
-            
+
         </div>
-        
+
     </div>
-    
-    
-    
-<?php } else if (isset($_GET['setupstep']) && $_GET['setupstep'] == "two") { ?>
+
+
+
+<?php } elseif ( isset($_GET['setupstep']) && $_GET['setupstep'] == 'two' ) { ?>
 
     <div id="zp-Setup">
-        
-        <h1>Zotpress Setup</h1>
-        
-        <div id="zp-Setup-ProcessBar">
-            <div id="step-1">Step 1: Sync Account</div>
-            <div id="step-2" class="current">Step 2: Default Options</div>
-            <div id="step-3">Step 3: Import</div>
-        </div>
-        
-        <div id="zp-Setup-Step">
-            
-            <?php include("admin.options.form.php"); ?>
-            
-            <div id="zp-Zotpress-Setup-Buttons">
-                <input type="button" id="zp-Zotpress-Setup-Options-Next" class="button-primary" value="Next" />
-                <hr class="clear" />
+
+        <div id="zp-Zotpress-Navigation">
+
+            <div id="zp-Icon">
+                <img src="<?php echo esc_url(ZOTPRESS_PLUGIN_URL); ?>/images/icon-64x64.png" title="Zotero + WordPress = Zotpress">
             </div>
-            
-        </div>
-        
-    </div>
-    
-    
-    
-<?php } else if (isset($_GET['setupstep']) && $_GET['setupstep'] == "three") { ?>
 
-    <?php
-    
-        if (isset($_GET['api_user_id']) && preg_match("/^[0-9]+$/", $_GET['api_user_id']) == 1)
-        {
-            $api_user_id = htmlentities($_GET['api_user_id']);
-        }
-        else // not set, so ...
-        {
-            global $wpdb;
-            $api_user_id = $wpdb->get_var( "SELECT api_user_id FROM ".$wpdb->prefix."zotpress ORDER BY id DESC LIMIT 1" );
-        }
-        
-    ?>
-    
-    <?php $_SESSION['zp_session'][$api_user_id]['key'] = substr(number_format(time() * rand(),0,'',''),0,10); /* Thanks to http://elementdesignllc.com/2011/06/generate-random-10-digit-number-in-php/ */ ?>
+            <div class="nav">
+                <div id="step-1" class="nav-item"><strong>1.</strong> 
+                    <?php echo esc_html('Validate Account','zotpress'); ?>
+                </div>
+                <div id="step-2" class="nav-item nav-tab-active"><strong>2.</strong>
+                    <?php echo esc_html('Default Options','zotpress'); ?>
+                </div>
+            </div>
 
+        </div><!-- #zp-Zotpress-Navigation -->
 
-    <div id="zp-Setup">
-        
-        <h1>Zotpress Setup<?php if ($api_user_id) { echo ": ". $api_user_id; } ?></h1>
-        
-        <div id="zp-Setup-ProcessBar">
-            <div id="step-1">Step 1: Sync Account</div>
-            <div id="step-2">Step 2: Default Options</div>
-            <div id="step-3" class="current">Step 3: Import</div>
-        </div>
-        
         <div id="zp-Setup-Step">
-            
-            <h3>Import Zotero Library</h3>
-            
-            <p>The importing process might take a few minutes, depending on the size of your Zotero library. Don't worry&mdash;you'll only have to do this once.</p>
-            
-            <input id="zp-Zotpress-Setup-Import" type="button"  disabled="disabled" class="button-primary" value="Start Import" />
-            <div class="zp-Loading-Initial zp-Loading-Import"></div>
-            <span id="zp-Import-Messages">Importing items 1-50 ...</span>
-            
-            <hr class="clear" />
-            
-            <iframe id="zp-Setup-Import" name="zp-Setup-Import" src="<?php echo ZOTPRESS_PLUGIN_URL; ?>lib/admin/admin.import.php?api_user_id=<?php echo $api_user_id; ?>&key=<?php echo $_SESSION['zp_session'][$api_user_id]['key']; ?>" scrolling="yes" frameborder="0" marginwidth="0" marginheight="0"></iframe>
-            
+
+            <h3><?php echo esc_html('Set Default Options','zotpress'); ?></h3>
+
+            <?php include(__DIR__ . "/admin.options.form.php"); ?>
+
+            <div id="zp-Zotpress-Setup-Buttons" class="proceed">
+                <input type="button" id="zp-Zotpress-Setup-Options-Complete" class="button-primary" value="<?php echo esc_html('Finish','zotpress'); ?>">
+            </div>
+
         </div>
-        
+
     </div>
-    
+
 <?php } ?>

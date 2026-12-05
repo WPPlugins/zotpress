@@ -1,707 +1,314 @@
-<?php
+<?php if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
+
+require(__DIR__ . '/shortcode.functions.php');
+require(__DIR__ . '/shortcode.request.php');
+require(__DIR__ . '/../request/request.dl.php');
+require(__DIR__ . '/../request/request.cite.php');
+
+/**
+ * Handles the Zotpress bibliography shortcode.
+ * 7.3.10: Refined to use $_GET and Zotpress_prep_ajax_request_vars() for processing.
+ *
+ * Used by: Shortcodes, zotpress.php
+ *
+ * @param arr $atts The shortcode attributes.
+ *
+ * @return str $zp_output The in-text shortcode HTML.
+ */
+function Zotpress_func( $atts ) {
+
+    $zp_atts = shortcode_atts( array(
+
+        'user_id' => false, // deprecated
+        'userid' => false,
+        'user' => false, // 7.4: unofficial
+        'nickname' => false,
+        'nick' => false,
+
+        'author' => false,
+        'authors' => false,
+        'year' => false,
+        'years' => false,
+
+        'itemtype' => false, // for selecting by itemtype; assumes one type
+        'item_type' => 'items',
+        'data_type' => false, // deprecated
+        'datatype' => 'items',
+
+        'collection_id' => false,
+        'collection' => false,
+        'collections' => false,
+
+        'item_key' => false,
+        'item' => false,
+        'items' => false,
+
+        'inclusive' => 'yes',
+
+        'tag_name' => false,
+        'tag' => false,
+        'tags' => false,
+
+        'style' => false,
+        'limit' => false,
+
+        'sortby' => 'default',
+        'order' => false,
+        'sort' => false,
+
+        'title' => 'no',
+
+        'image' => false,
+        'images' => false,
+        'showimage' => 'no',
+
+        'showtags' => 'no',
+
+        'downloadable' => 'no',
+        'download' => 'no',
+
+        'shownotes' => false,
+        'note' => false,
+        'notes' => 'no',
+
+        'abstract' => false,
+        'abstracts' => 'no',
+
+        'cite' => 'no',
+        'citeable' => false,
+
+        'metadata' => false,
+
+        'target' => false,
+		'urlwrap' => false,
+
+		'highlight' => false,
+		'forcenumber' => false,
+		'forcenumbers' => false
+
+    ), $atts );
 
 
-    // Include shortcode functions
-    require("shortcode.functions.php");
-    
-    
-    function Zotpress_func($atts)
-    {
-        extract(shortcode_atts(array(
-            
-            'user_id' => false, // depbrecated
-            'userid' => false,
-            'nickname' => false,
-            
-            'author' => false,
-            'year' => false,
-            
-            'data_type' => false, // deprecated
-            'datatype' => "items",
-            
-            'collection_id' => false,
-            'collection' => false,
-            'collections' => false,
-            
-            'item_key' => false,
-            'item' => false,
-            'items' => false,
-            
-            'inclusive' => "yes",
-            
-            'tag_name' => false,
-            'tag' => false,
-            'tags' => false,
-            
-            'content' => false, // deprecated
-            'style' => false,
-            'limit' => false,
-            
-            'sortby' => "default",
-            'order' => "ASC",
-            'sort' => false,
-            
-            'title' => "no",
-            
-            'image' => false,
-            'showimage' => "no",
-            
-            'downloadable' => false,
-            'download' => "no",
-            
-            'note' => false,
-            'notes' => "no",
-            
-            'cite' => "no"
-            
-        ), $atts));
+    global $post, $wpdb;
+
+
+    // +---------------------------+
+    // | FORMAT & CLEAN PARAMETERS |
+    // +---------------------------+
+
+    // 3.9.10: Use the Zotpress_prep_ajax_request_vars() function on bib, lib
+    $zpr = Zotpress_prep_ajax_request_vars($wpdb, $zp_atts);
+
+
+    // +-------------+
+    // | GET ACCOUNT |
+    // +-------------+
+
+    // CHECK: Is this needed? Isn't it already in zotpress.php?
+    // CHECK: Yes, but it's not being called ... no idea why ...
+    // Turn on/off minified versions if testing/live
+    $minify = ''; if ( ZOTPRESS_LIVEMODE ) $minify = '.min';
+	wp_enqueue_script( 'zotpress.shortcode.bib'.$minify.'.js' );
+
+    $zp_account = false;
+
+    if ( $zpr['nickname'] !== false ) {
+
+        $zp_account = $wpdb->get_row(
+            $wpdb->prepare(
+                "
+                SELECT * FROM `".$wpdb->prefix."zotpress` 
+                WHERE `nickname`=%s
+                ",
+                array( $zpr['nickname'] )
+            ), OBJECT
+        );
+        if ( is_null($zp_account) ):
+            return "<p>Sorry, but the selected Zotpress nickname can't be found.</p>";
+        endif;
+        $zpr["api_user_id"] = $zp_account->api_user_id;
+    } 
+    elseif ( $zpr["api_user_id"] !== false ) {
+
+        $zp_account = $wpdb->get_row(
+            $wpdb->prepare(
+                "
+                SELECT * FROM `".$wpdb->prefix."zotpress` 
+                WHERE `api_user_id`=%s
+                ",
+                array( $zpr["api_user_id"] )
+            ), OBJECT
+        );
+        if ( is_null($zp_account) ):
+            return "<p>Sorry, but the selected Zotpress account can't be found.</p>";
+        endif;
+        $zpr["api_user_id"] = $zp_account->api_user_id;
+    } 
+    elseif ( $zpr["nickname"] === false 
+            && $zpr["api_user_id"] === false ) {
         
-        
-        
-        // FORMAT PARAMETERS
-        
-        // Filter by account
-        if ($user_id)
-            $api_user_id = str_replace('"','',html_entity_decode($user_id));
-        else if ($userid)
-            $api_user_id = str_replace('"','',html_entity_decode($userid));
-        else
-            $api_user_id = false;
-            
-        if ($nickname)
-            $nickname = str_replace('"','',html_entity_decode($nickname));
-        
-        // Filter by author
-        $author = str_replace('"','',html_entity_decode($author));
-        if (strpos($author, ",") > 0)
-            $author = explode(",", $author);
-        
-        // Filter by year
-        $year = str_replace('"','',html_entity_decode($year));
-        if (strpos($year, ",") > 0)
-            $year = explode(",", $year);
-        
-        // Format with datatype and content
-        if ($data_type)
-            $data_type = str_replace('"','',html_entity_decode($data_type));
-        else
-            $data_type = str_replace('"','',html_entity_decode($datatype));
-        
-        // Filter by collection
-        if ($collection_id)
-            $collection_id = str_replace('"','',html_entity_decode($collection_id));
-        else if ($collection)
-            $collection_id = str_replace('"','',html_entity_decode($collection));
-        else if ($collections)
-            $collection_id = str_replace('"','',html_entity_decode($collections));
-        else
-            $collection_id = str_replace('"','',html_entity_decode($collection));
-        if (strpos($collection_id, ",") > 0)
-            $collection_id = explode(",", $collection_id);
-        
-        // Filter by tag
-        if ($tag_name)
-            $tag_name = str_replace('"','',html_entity_decode($tag_name));
-        else if ($tags)
-            $tag_name = str_replace('"','',html_entity_decode($tags));
-        else
-            $tag_name = str_replace('"','',html_entity_decode($tag));
-        $tag_name = str_replace("+", "", $tag_name);
-        if (strpos($tag_name, ",") > 0)
-            $tag_name = explode(",", $tag_name);
-        
-        // Filter by itemkey
-        if ($item_key)
-            $item_key = str_replace('"','',html_entity_decode($item_key));
-        if ($items)
-            $item_key = str_replace('"','',html_entity_decode($items));
-        if ($item)
-            $item_key = str_replace('"','',html_entity_decode($item));
-        if (strpos($item_key, ",") > 0)
-            $item_key = explode(",", $item_key);
-        
-        $content = str_replace('"','',html_entity_decode($content));
-        $inclusive = str_replace('"','',html_entity_decode($inclusive));
-        
-        // Format style
-        $style = str_replace('"','',html_entity_decode($style));
-        
-        // Limit
-        $limit = str_replace('"','',html_entity_decode($limit));
-        
-        // Order / sort
-        $sortby = str_replace('"','',html_entity_decode($sortby));
-        
-        if ($order)
-            $order = str_replace('"','',html_entity_decode($order));
-        else if ($sort)
-            $order = str_replace('"','',html_entity_decode($sort));
-        
-        // Show title
-        $title = str_replace('"','',html_entity_decode($title));
-        if ($title == "yes" || $title == "true" || $title === true) {
-            $title = true;
-            $sortby = "year";
-            $order= "DESC";
+        if ( get_option("Zotpress_DefaultAccount") !== false ) {
+
+            $zpr["api_user_id"] = get_option("Zotpress_DefaultAccount");
+
+            $zp_account = $wpdb->get_row(
+                $wpdb->prepare(
+                    "
+                    SELECT * FROM `".$wpdb->prefix."zotpress` 
+                    WHERE `api_user_id`=%s
+                    ",
+                    array( $zpr["api_user_id"] )
+                ), OBJECT
+            );
         }
-        else {
-            $title = false;
-        }
-        
-        // Show image
-        if ($showimage)
-            $showimage = str_replace('"','',html_entity_decode($showimage));
-        else if ($image)
-            $showimage = str_replace('"','',html_entity_decode($image));
-        
-        if ($showimage == "yes" || $showimage == "true" || $showimage === true)
-            $showimage = true;
-        else
-            $showimage = false;
-        
-        // Show download link
-        if ($download)
-            $download = str_replace('"','',html_entity_decode($download));
-        else if ($downloadable)
-            $download = str_replace('"','',html_entity_decode($downloadable));
-        
-        if ($download == "yes" || $download == "true" || $download === true)
-            $download = true;
-        else
-            $download = false;
-        
-        // Show notes
-        if ($notes)
-            $notes = str_replace('"','',html_entity_decode($notes));
-        else if ($note)
-            $notes = str_replace('"','',html_entity_decode($note));
-        
-        if ($notes == "yes" || $notes == "true" || $notes === true)
-            $notes = true;
-        else
-            $notes = false;
-        
-        $cite = str_replace('"','',html_entity_decode($cite));
-        
-        
-        
-        // GET ACCOUNT
-        
-        global $wpdb;
-        
-        // Get account (api_user_id)
-        $zp_account = false;
-        
-        if ($nickname !== false)
-        {
-            $zp_account = $wpdb->get_row("SELECT * FROM ".$wpdb->prefix."zotpress WHERE nickname='".$nickname."'", OBJECT);
-            $api_user_id = $zp_account->api_user_id;
-        }
-        else if ($api_user_id !== false)
-        {
-            $zp_account = $wpdb->get_row("SELECT * FROM ".$wpdb->prefix."zotpress WHERE api_user_id='".$api_user_id."'", OBJECT);
-            $api_user_id = $zp_account->api_user_id;
-        }
-        else if ($api_user_id === false && $nickname === false)
-        {
-            if (get_option("Zotpress_DefaultAccount") !== false)
-            {
-                $api_user_id = get_option("Zotpress_DefaultAccount");
-                $zp_account = $wpdb->get_row("SELECT * FROM ".$wpdb->prefix."zotpress WHERE api_user_id ='".$api_user_id."'", OBJECT);
-            }
-            else // When all else fails ...
-            {
-                $zp_account = $wpdb->get_row("SELECT * FROM ".$wpdb->prefix."zotpress LIMIT 1", OBJECT);
-                $api_user_id = $zp_account->api_user_id;
-            }
-        }
-        
-        // Generate instance id for shortcode
-        $zp_instance_id = "zotpress-".md5($api_user_id.$nickname.$author.$year.$data_type.$collection_id.$item_key.$tag_name.$content.$style.$sortby.$order.$limit.$showimage.$download.$note.$cite);
-        
-        
-        
-        // GENERATE SHORTCODE
-        
-        if ($zp_account !== false)
-        {
-            
-            
-            // ITEMS
-            
-            if ($data_type == "items")
-            {
-                $zp_query = "SELECT ".$wpdb->prefix."zotpress_zoteroItems.* FROM ".$wpdb->prefix."zotpress_zoteroItems";
-                
-                // Filter by collection or tag
-                if ($collection_id || $tag_name)
-                {
-                    // Set table
-                    if (!$tag_name && $collection_id && $inclusive == "yes")
-                        $zp_query .= ", ".$wpdb->prefix."zotpress_zoteroCollections";
-                    else if ($tag_name && !$collection_id && $inclusive == "yes")
-                        $zp_query .= ", ".$wpdb->prefix."zotpress_zoteroTags";
-                    else if ($tag_name && $collection_id)
-                        if ($inclusive == "yes")
-                            $zp_query .= ", ".$wpdb->prefix."zotpress_zoteroCollections"; // just collections to start
-                        else
-                            $zp_query .= ", ".$wpdb->prefix."zotpress_zoteroCollections, ".$wpdb->prefix."zotpress_zoteroTags"; // both
-                    
-                    // Collection(s)
-                    if ($collection_id)
-                    {
-                        $zp_query .= " WHERE ";
-                        
-                        if ($tag_name && $collection_id) { $zp_query .= "("; }
-                        
-                        if (is_array($collection_id)) // multiple
-                        {
-                            if ($inclusive == "yes")
-                            {
-                                foreach ($collection_id as $i => $id) {
-                                    $zp_query .= "(".$wpdb->prefix."zotpress_zoteroCollections.item_key='".$id."' AND FIND_IN_SET(".$wpdb->prefix."zotpress_zoteroItems.item_key, ".$wpdb->prefix."zotpress_zoteroCollections.listitems))";
-                                    if ($i != count($collection_id)-1)
-                                        $zp_query .= " OR ";
-                                }
-                                $zp_query .= " AND ".$wpdb->prefix."zotpress_zoteroCollections.api_user_id='".$api_user_id."'";
-                            }
-                            else // exclusive
-                            {
-                                $zp_collection_items = zp_get_exclusive_items ($wpdb, "collections", $collection_id);
-                                
-                                // Add to $item_key list
-                                if ($item_key && is_array($item_key)) {
-                                    array_push($item_key, $zp_collection_items);
-                                }
-                                else if ($item_key && !is_array($item_key)) {
-                                    $item_key = array($item_key);
-                                    array_push($item_key, $zp_collection_items);
-                                }
-                                else if (!$item_key) {
-                                    $item_key = explode(",", $zp_collection_items);
-                                }
-                            }
-                        }
-                        else { // single
-                            $zp_query .= "(".$wpdb->prefix."zotpress_zoteroCollections.item_key='".$collection_id."' AND FIND_IN_SET(".$wpdb->prefix."zotpress_zoteroItems.item_key, ".$wpdb->prefix."zotpress_zoteroCollections.listitems))";
-                            $zp_query .= " AND ".$wpdb->prefix."zotpress_zoteroCollections.api_user_id='".$api_user_id."'";
-                        }
-                    }
-                    
-                    if ($tag_name && $collection_id)
-                    {
-                        $zp_query .= " AND ".$wpdb->prefix."zotpress_zoteroItems.api_user_id='".$api_user_id."')";
-                        
-                        if ($inclusive == "yes")
-                            $zp_query .= " UNION SELECT ".$wpdb->prefix."zotpress_zoteroItems.* FROM ".$wpdb->prefix."zotpress_zoteroItems, ".$wpdb->prefix."zotpress_zoteroTags";
-                        else
-                            $zp_query .= " AND ";
-                    }
-                    
-                    // Tag(s)
-                    if ($tag_name)
-                    {
-                        $zp_query .= " WHERE ";
-                        
-                        if ($tag_name && $collection_id) { $zp_query .= "("; }
-                        
-                        if (is_array($tag_name)) // multiple
-                        {
-                            if ($inclusive == "yes")
-                            {
-                                foreach ($tag_name as $i => $tag) {
-                                    $zp_query .= "(LOWER(".$wpdb->prefix."zotpress_zoteroTags.title)='".strtolower($tag)."' AND FIND_IN_SET(".$wpdb->prefix."zotpress_zoteroItems.item_key, ".$wpdb->prefix."zotpress_zoteroTags.listitems))";
-                                    if ($i != count($tag_name)-1)
-                                        $zp_query .= " OR ";
-                                }
-                                $zp_query .= " AND ".$wpdb->prefix."zotpress_zoteroTags.api_user_id='".$api_user_id."'";
-                            }
-                            else // exclusive
-                            {
-                                $zp_tag_items = zp_get_exclusive_items ($wpdb, "tags", $tag_name);
-                                
-                                // Add to $item_key list
-                                if ($item_key && is_array($item_key)) {
-                                    array_push($item_key, $zp_tag_items);
-                                }
-                                else if ($item_key && !is_array($item_key)) {
-                                    $item_key = array($item_key);
-                                    array_push($item_key, $zp_tag_items);
-                                }
-                                else if (!$item_key) {
-                                    $item_key = explode(",", $zp_tag_items);
-                                }
-                            }
-                        }
-                        else { // single
-                            $zp_query .= "(LOWER(".$wpdb->prefix."zotpress_zoteroTags.title)='".strtolower($tag_name)."' AND FIND_IN_SET(".$wpdb->prefix."zotpress_zoteroItems.item_key, ".$wpdb->prefix."zotpress_zoteroTags.listitems))";
-                            $zp_query .= " AND ".$wpdb->prefix."zotpress_zoteroTags.api_user_id='".$api_user_id."'";
-                        }
-                    }
-                    
-                    if ($tag_name && $collection_id) {
-                        $zp_query .= " AND ".$wpdb->prefix."zotpress_zoteroItems.api_user_id='".$api_user_id."')";
-                    }
-                }
-                
-                // Filter by account
-                if ($api_user_id && !($tag_name && $collection_id))
-                    $zp_query .= " WHERE ".$wpdb->prefix."zotpress_zoteroItems.api_user_id='".$api_user_id."'";
-                
-                // Filter by author
-                if ($author)
-                {
-                    if (is_array($author)) // multiple authors
-                    {
-                        foreach ($author as $zp_author)
-                        {
-                            // Prep author
-                            $zp_author = strtolower(trim($zp_author));
-                            
-                            if (strpos($zp_author, " ") > 0)
-                                $zp_author = explode(" ", $zp_author);
-                            
-                            if (is_array($zp_author)) // fullname
-                            {
-                                $zp_authors_items = zp_get_fullname_author_items ($wpdb, $zp_author);
-                                
-                                // Add to $item_key list
-                                if ($item_key && is_array($item_key)) {
-                                    array_push($item_key, $zp_authors_items);
-                                }
-                                else if ($item_key && !is_array($item_key)) {
-                                    $item_key = array($item_key);
-                                    array_push($item_key, $zp_authors_items);
-                                }
-                                else if (!$item_key) {
-                                    $item_key = explode(",", $zp_authors_items);
-                                }
-                            }
-                            else // lastname only
-                            {
-                                $zp_query .= " WHERE ".$wpdb->prefix."zotpress_zoteroItems.author LIKE '%".$zp_author."%'";
-                                
-                                if ($inclusive == "yes")
-                                    $zp_query .= " OR ";
-                            }
-                        }
-                    }
-                    else // single
-                    {
-                        // Prep author
-                        $zp_author = strtolower(trim($zp_author));
-                        
-                        if (strpos($author, " ") > 0)
-                            $author = explode(" ", $author);
-                        
-                        if (is_array($author)) // fullname
-                        {
-                            $zp_authors_items = zp_get_fullname_author_items ($wpdb, $author);
-                            
-                            // Add to $item_key list
-                            if ($item_key && is_array($item_key)) {
-                                array_push($item_key, $zp_authors_items);
-                            }
-                            else if ($item_key && !is_array($item_key)) {
-                                $item_key = array($item_key);
-                                array_push($item_key, $zp_authors_items);
-                            }
-                            else if (!$item_key) {
-                                $item_key = explode(",", $zp_authors_items);
-                            }
-                        }
-                        else // lastname only
-                        {
-                            $zp_query .= " WHERE ".$wpdb->prefix."zotpress_zoteroItems.author LIKE '%".$author."%'";
-                        }
-                    }
-                }
-                
-                // Filter by year
-                if ($year)
-                {
-                    if (is_array($year))
-                    {
-                        foreach ($year as $zp_year)
-                            $zp_query .= " WHERE ".$wpdb->prefix."zotpress_zoteroItems.zpdate LIKE '%".$zp_year."%' OR ";
-                    }
-                    else // single
-                    {
-                        $zp_query .= " WHERE ".$wpdb->prefix."zotpress_zoteroItems.zpdate LIKE '%".$year."%'";
-                    }
-                }
-                
-                // Filter by item key
-                if ($item_key)
-                {
-                    if (is_array($item_key)) {
-                        $zp_query .= " WHERE ".$wpdb->prefix."zotpress_zoteroItems.item_key IN('" . implode("','", $item_key) . "')";
-                    }
-                    else { // single
-                        $zp_query .= " WHERE ".$wpdb->prefix."zotpress_zoteroItems.item_key='".$item_key."'";
-                    }
-                }
-                
-                // Sort by and sort direction
-                if ($sortby)
-                {
-                    if ($sortby == "default")
-                        $sortby = "retrieved";
-                    else if ($sortby == "date")
-                        $sortby = "year";
-                    
-                    if (($tag_name && $collection_id) || (is_array($year)))
-                        $zp_query .= " ORDER BY ".$sortby." " . $order;
-                    else
-                        $zp_query .= " ORDER BY ".$wpdb->prefix."zotpress_zoteroItems.".$sortby." " . $order;
-                }
-                
-                // Limit
-                if ($limit)
-                    $zp_query .= " LIMIT ".$limit;
-                
-                
-                // Prep query and make db call
-                $zp_query = replace_skip($zp_query,"WHERE","AND",1) .";";
-                
-                if ($tag_name || $collection_id) {
-                    $zp_query = str_replace("AND  WHERE", "AND", str_replace("AND ((", "WHERE ((", str_replace("WHERE  AND", "WHERE", $zp_query)));
-                }
-                else if ($author || $year) {
-                    $zp_query = str_replace("OR ORDER BY", "ORDER BY", str_replace("OR AND", "OR", str_replace("  ", " ", $zp_query)));
-                }
-                
-                
-                
-                // GET ITEMS FROM DB
-                
-                //return $zp_query . "<br /><br />";
-                $zp_results = $wpdb->get_results($zp_query, ARRAY_A); unset($zp_query);
-                //var_dump($zp_results);
-                
-                
-                
-                /*
-                  
-                    DISPLAY CITATIONS - loop
-                    
-                */
-                
-                $current_title =  "";
-                $citation_notes = "";
-                $zp_notes_num = 1;
-                
-                $zp_output = "\n<div class=\"zp-Zotpress\">\n\n";
-                $zp_output .= "<span class=\"ZOTPRESS_PLUGIN_URL\" style=\"display:none;\">" . ZOTPRESS_PLUGIN_URL . "</span>\n\n";
-                //$zp_output .= "<span class=\"ZOTPRESS_UPDATE_NOTICE\">Checking ...</span>\n\n";
-                
-                // Add style, if set
-                if ($style) { $zp_output .= "<span class=\"zp-Zotpress-Style\" style=\"display:none;\">".$style."</span>\n\n"; }
-                
-                foreach ($zp_results as $zp_citation)
-                {
-                    $citation_image = false;
-                    $has_citation_image = false;
-                    $zp_this_meta = json_decode( $zp_citation["json"] );
-                    $zp_output .= "<span class=\"zp-Zotpress-Userid\" style=\"display:none;\">".$zp_citation['api_user_id']."</span>\n\n";
-                    //$zp_output .= "<span class=\"ZOTPRESS_AUTOUPDATE_KEY\" style=\"display:none;\">" . $_SESSION['zp_session'][$zp_citation['api_user_id']]['key'] . "</span>\n\n";
-                    
-                    // IMAGE
-                    if ($showimage && !is_null($zp_citation["image"]) && $zp_citation["image"] != "")
-                    {
-                        $citation_image = "<div id='zp-Citation-".$zp_citation["item_key"]."' class='zp-Entry-Image' rel='".$zp_citation["item_key"]."'>";
-                        $citation_image .= "<img src='".$zp_citation["image"]."' alt='image' />";
-                        $citation_image .= "</div>\n";
-                        $has_citation_image = " zp-HasImage";
-                    }
-                    
-                    // NOTES
-                    if ($notes)
-                    {
-                        $zp_notes = $wpdb->get_results("SELECT json FROM ".$wpdb->prefix."zotpress_zoteroItems WHERE api_user_id='".$zp_citation['api_user_id']."'
-                                AND parent = '".$zp_citation["item_key"]."' AND itemType = 'note';", OBJECT);
-                        
-                        if (count($zp_notes) > 0)
-                        {
-                            $citation_notes .= "<li>\n<ul class='zp-Citation-Item-Notes'>\n";
-                            
-                            foreach ($zp_notes as $note) {
-                                $note_json = json_decode($note->json);
-                                $citation_notes .= "<li class='zp-Citation-note'>" . $note_json->note . "\n</li>\n";
-                            }
-                            
-                            $citation_notes .= "\n</ul>\n</li>\n\n";
-                            
-                            // Add note reference
-                            $zp_citation['citation'] = preg_replace('~(.*)' . preg_quote('</div>', '~') . '(.*?)~', '$1' . " <sup class=\"zp-Notes-Reference\">".$zp_notes_num."</sup> </div>" . '$2', $zp_citation['citation'], 1);
-                            $zp_notes_num++;
-                        }
-                        unset($zp_notes);
-                    }
-                    
-                    // Hyperlink URL: Working? Has to go before Download
-                    if (isset($zp_this_meta->url) && strlen($zp_this_meta->url) > 0)
-                        $zp_citation['citation'] = str_replace($zp_this_meta->url, "<a title='".$zp_this_meta->title."' rel='external' href='".$zp_this_meta->url."'>".$zp_this_meta->url."</a>", $zp_citation['citation']);
-                    
-                    // DOWNLOAD
-                    if ($download)
-                    {
-                        $zp_download_url = $wpdb->get_row("SELECT item_key, citation, json, linkMode FROM ".$wpdb->prefix."zotpress_zoteroItems WHERE api_user_id='".$zp_citation['api_user_id']."'
-                                AND parent = '".$zp_citation["item_key"]."' AND linkMode IN ( 'imported_file', 'linked_url' ) ORDER BY linkMode ASC LIMIT 1;", OBJECT);
-                        
-                        if (!is_null($zp_download_url))
-                        {
-                            if ($zp_download_url->linkMode == "imported_file") {
-                                $zp_citation['citation'] = preg_replace('~(.*)' . preg_quote('</div>', '~') . '(.*?)~', '$1' . " <a title='Download URL' class='zp-DownloadURL' href='".ZOTPRESS_PLUGIN_URL."lib/request/rss.file.php?api_user_id=".$zp_citation['api_user_id']."&download=".$zp_download_url->item_key."'>(Download)</a> </div>" . '$2', $zp_citation['citation'], 1); // Thanks to http://ideone.com/vR073
-                            }
-                            else {
-                                $zp_download_meta = json_decode($zp_download_url->json);
-                                $zp_citation['citation'] = preg_replace('~(.*)' . preg_quote('</div>', '~') . '(.*?)~', '$1' . " <a title='Download URL' class='zp-DownloadURL' href='".$zp_download_meta->url."'>(Download)</a> </div>" . '$2', $zp_citation['citation'], 1);
-                            }
-                        }
-                        unset($zp_download_url);
-                    }
-                    
-                    // CITE LINK
-                    if ($cite == "yes" || $cite == "true" || $cite === true)
-                    {
-                        $cite_url = "https://api.zotero.org/".$zp_account->account_type."/".$zp_account->api_user_id."/items/".$zp_citation["item_key"]."?format=ris";
-                        $zp_citation['citation'] = preg_replace('~(.*)' . preg_quote('</div>', '~') . '(.*?)~', '$1' . " <a title='Cite in RIS Format' class='zp-CiteRIS' href='".$cite_url."'>(Cite)</a> </div>" . '$2', $zp_citation['citation'], 1);
-                    }
-                    
-                    // TITLE
-                    if ($title)
-                    {
-                        if ($current_title == "" || (strlen($current_title) > 0 && $current_title != $zp_citation["year"]))
-                        {
-                            $current_title = $zp_citation["year"];
-                            $zp_output .= "<h3>".$current_title."</h3>\n";
-                        }
-                    }
-                    
-                    // SHOW CURRENT STYLE AS REL
-                    $zp_citation['citation'] = str_replace( "class=\"csl-bib-body\"", "rel=\"".$zp_citation['style']."\" class=\"csl-bib-body\"", $zp_citation['citation'] );
-                    
-                    // OUTPUT
-                    
-                    $zp_output .= "<div class='zp-Entry".$has_citation_image."' rel='".$zp_citation["item_key"]."'>\n";
-                    $zp_output .= $citation_image . $zp_citation['citation'] . "\n";
-                    $zp_output .= "</div><!--Entry-->\n\n";
-                }
-                
-                // DISPLAY NOTES, if exist
-                if (strlen($citation_notes) > 0)
-                    $zp_output .= "<div class='zp-Citation-Notes'>\n<h4>Notes</h4>\n<ol>\n" . $citation_notes . "</ol>\n</div><!-- .zp-Citation-Notes -->\n\n";
-                
-                $zp_output .= "</div><!--.zp-Zotpress-->\n\n";
-            }
-            
-            
-            
-            // COLLECTIONS
-            
-            else if ($data_type == "collections")
-            {
-                $zp_query = "SELECT ".$wpdb->prefix."zotpress_zoteroCollections.* FROM ".$wpdb->prefix."zotpress_zoteroCollections ";
-                $zp_query .= "WHERE api_user_id='".$api_user_id."' AND parent = '' ";
-                
-                // Sort by and sort direction
-                if ($sortby)
-                {
-                    if ($sortby == "default")
-                        $sortby = "retrieved";
-                    else if ($sortby == "date" || $sortby == "author")
-                        continue;
-                    
-                    $zp_query .= " ORDER BY ".$sortby." " . $order;
-                }
-                
-                // Limit
-                if ($limit)
-                    $zp_query .= " LIMIT ".$limit;
-                
-                $zp_results = $wpdb->get_results($zp_query, OBJECT); unset($zp_query);
-                
-                
-                // DISPLAY CITATIONS
-                
-                $zp_output = "\n<div class=\"zp-Zotpress\">\n\n";
-                $zp_output .= "<span class=\"ZOTPRESS_PLUGIN_URL\" style=\"display:none;\">" . ZOTPRESS_PLUGIN_URL . "</span>\n\n";
-                $zp_output .= "<ul>\n";
-                
-                foreach ($zp_results as $zp_collection)
-                {
-                    $zp_output .= "<li rel=\"" . $zp_collection->item_key . "\">" . $zp_collection->title . "</li>\n";
-                    
-                    if ($zp_collection->numCollections > 0)
-                        $zp_output .= zp_get_subcollections($wpdb, $api_user_id, $zp_collection->item_key, $sortby, $order);
-                }
-                
-                $zp_output .= "</ul>\n";
-                $zp_output .= "</div><!--.zp-Zotpress-->\n\n";
-            }
-            
-            
-            
-            // TAGS
-            
-            else if ($data_type == "tags")
-            {
-                $zp_query = "SELECT * FROM ".$wpdb->prefix."zotpress_zoteroTags WHERE api_user_id='".$api_user_id."' ";
-                
-                // Sort by and sort direction
-                if ($sortby)
-                {
-                    if ($sortby == "default")
-                        $sortby = "retrieved";
-                    else if ($sortby == "date" || $sortby == "author")
-                        continue;
-                    
-                    $zp_query .= " ORDER BY ".$sortby." " . $order;
-                }
-                
-                // Limit
-                if ($limit)
-                    $zp_query .= " LIMIT ".$limit;
-                
-                $zp_results = $wpdb->get_results($zp_query, OBJECT); unset($zp_query);
-                
-                
-                // DISPLAY CITATIONS
-                
-                $zp_output = "\n<div class=\"zp-Zotpress\">\n\n";
-                $zp_output .= "<span class=\"ZOTPRESS_PLUGIN_URL\" style=\"display:none;\">" . ZOTPRESS_PLUGIN_URL . "</span>\n\n";
-                $zp_output .="<ul>\n";
-                
-                foreach ($zp_results as $zp_tag)
-                {
-                    $zp_output .= "<li rel=\"" . $zp_tag->title . "\">" . $zp_tag->title . " <span class=\"zp-numItems\">(" . $zp_tag->numItems . " items)</span></li>\n";
-                }
-                
-                $zp_output .="</ul>\n";
-                $zp_output .= "</div><!--.zp-Zotpress-->\n\n";
-            }
-            
-            
-            // FINISH UP
-            
-            // Clean up
-            $wpdb->flush(); unset($zp_results);
-            
-            // Show theme scripts
-            $GLOBALS['zp_is_shortcode_displayed'] = true;
-            
-            return $zp_output;
-        }
-        
-        
-        // Display notification if no citations found
-        else
-        {
-            return "\n<div id='".$zp_instance_id."' class='zp-Zotpress'>Sorry, no citation(s) found.</div>\n";
+        else { // When all else fails ... assume one account 
+
+            $zp_account = $wpdb->get_row("SELECT * FROM ".$wpdb->prefix."zotpress LIMIT 1", OBJECT);
+            $zpr["api_user_id"] = $zp_account->api_user_id;
         }
     }
     
+    // Generate instance id for shortcode
+	$temp_item_key = is_array( $zpr['item_key'] ) ? implode( "-", $zpr['item_key']) : $zpr['item_key'];
+	$temp_collection_id = is_array( $zpr['collection_id'] ) ? implode( "-", $zpr['collection_id']) : $zpr['collection_id'];
+	$temp_tag_name = is_array( $zpr['tag_id'] ) ? implode( "-", $zpr['tag_id']) : $zpr['tag_id'];
+	$temp_author = is_array( $zpr['author'] ) ? implode( "-", $zpr['author']) : $zpr['author'];
+	$temp_year = is_array( $zpr['year'] ) ? implode( "-", $zpr['year']) : $zpr['year'];
+	$temp_sortby = is_array( $zpr['sortby'] ) ? implode( "-", $zpr['sortby']) : $zpr['sortby'];
 
-    
+    // REVIEW: Added post ID
+    // 7.3.10: REVIEW: Removed $nickname, $item_type
+    // $instance_id = "zotpress-".md5($post->ID.$api_user_id.$nickname.$temp_author.$temp_year.$itemtype.$item_type.$temp_collection_id.$temp_item_key.$temp_tag_name.$style.$temp_sortby.$order.$limit.$showimage.$showtags.$downloadable.$shownotes.$citeable.$inclusive);
+    $instance_id = "zotpress-".md5($post->ID.$zpr["api_user_id"].$temp_author.$temp_year.$zpr['itemtype'].$temp_collection_id.$temp_item_key.$temp_tag_name.$zpr['style'].$temp_sortby.$zpr['order'].$zpr['limit'].$zpr['showimage'].$zpr['showtags'].$zpr['downloadable'].$zpr['shownotes'].$zpr['citeable'].$zpr['inclusive']);
+
+	// Prepare item key
+	if ( $zpr['item_key'] 
+            && gettype( $zpr['item_key'] ) != "string" ) 
+        $zpr['item_key'] = implode( ",", $zpr['item_key'] );
+
+	// Prepare collection
+	if ( $zpr['collection_id'] 
+            && gettype( $zpr['collection_id'] ) != "string" ) 
+        $zpr['collection_id'] = implode( ",", $zpr['collection_id'] );
+
+	// Prepare tags
+	if ( $zpr['tag_id'] 
+            && gettype( $zpr['tag_id'] ) != "string" ) 
+        $zpr['tag_id'] = implode( ",", $zpr['tag_id'] );
+
+    // Account for single or multiple years:
+    if ( $zpr['year']
+            && is_array($zpr['year']) )
+        $zpr['year'] = implode( ",", $zpr['year'] );
+
+    // Set up request vars
+    $request_start = 0;
+    $request_last = 0;
+    $overwrite_last_request = false;
+
+    // Set up Library vars
+    $is_dropdown = false;
+    $maxresults = 50;
+    $maxperpage = 10;
+    $maxtags = 100;
+
+    // Set up Search vars
+    $term = false;
+
+    // Set up Update vars
+    $update = false;
+
+	$zp_output = '<div id="' . $instance_id . '"';
+    $zp_output .= ' class="zp-Zotpress zp-Zotpress-Bib wp-block-group';
+	if ( $zpr['forcenumber'] ) $zp_output .= " forcenumber";
+    // 7.3.10: REVIEW: Removed the extra row:
+    // <span class="ZP_ITEM_TYPE ZP_ATTR">'.$item_type.'</span>
+	$zp_output .= '">
+
+		<span class="ZP_API_USER_ID ZP_ATTR">'.$zpr["api_user_id"].'</span>
+		<span class="ZP_ITEM_KEY ZP_ATTR">'.$zpr['item_key'].'</span>
+		<span class="ZP_COLLECTION_ID ZP_ATTR">'.$zpr['collection_id'].'</span>
+		<span class="ZP_TAG_ID ZP_ATTR">'.$zpr['tag_id'].'</span>
+		<span class="ZP_AUTHOR ZP_ATTR">'.$zpr['author'].'</span>
+		<span class="ZP_YEAR ZP_ATTR">'.$zpr['year'].'</span>
+        <span class="ZP_ITEMTYPE ZP_ATTR">'.$zpr['itemtype'].'</span>
+		<span class="ZP_INCLUSIVE ZP_ATTR">'.$zpr['inclusive'].'</span>
+		<span class="ZP_STYLE ZP_ATTR">'.$zpr['style'].'</span>
+		<span class="ZP_LIMIT ZP_ATTR">'.$zpr['limit'].'</span>
+		<span class="ZP_SORTBY ZP_ATTR">'.$zpr['sortby'].'</span>
+		<span class="ZP_ORDER ZP_ATTR">'.$zpr['order'].'</span>
+		<span class="ZP_TITLE ZP_ATTR">'.$zpr['title'].'</span>
+		<span class="ZP_SHOWIMAGE ZP_ATTR">'.$zpr['showimage'].'</span>
+		<span class="ZP_SHOWTAGS ZP_ATTR">'.$zpr['showtags'].'</span>
+		<span class="ZP_DOWNLOADABLE ZP_ATTR">'.$zpr['downloadable'].'</span>
+		<span class="ZP_NOTES ZP_ATTR">'.$zpr['shownotes'].'</span>
+		<span class="ZP_ABSTRACT ZP_ATTR">'.$zpr['showabstracts'].'</span>
+		<span class="ZP_CITEABLE ZP_ATTR">'.$zpr['citeable'].'</span>
+		<span class="ZP_TARGET ZP_ATTR">'.$zpr['target'].'</span>
+		<span class="ZP_URLWRAP ZP_ATTR">'.$zpr['urlwrap'].'</span>
+		<span class="ZP_FORCENUM ZP_ATTR">'.$zpr['forcenumber'].'</span>
+        <span class="ZP_HIGHLIGHT ZP_ATTR">'.$zpr['highlight'].'</span>
+        <span class="ZP_POSTID ZP_ATTR">'.$post->ID.'</span>
+		<span class="ZOTPRESS_PLUGIN_URL ZP_ATTR">'.ZOTPRESS_PLUGIN_URL.'</span>
+
+		<div class="zp-List loading">';
+
+
+    // +--------------------------------+
+    // | GENERATE SHORTCODE PLACEHOLDER |
+    // +--------------------------------+
+
+    if ( $zp_account === false )
+    {
+        $zp_output .= "\n<div id='".$instance_id."' class='zp-Zotpress'>Sorry, no citation(s) found for this account.</div>\n";
+    }
+    else // Make the first request via PHP for SEO purposes
+    {
+        $_GET['instance_id'] = $instance_id;
+        $_GET['api_user_id'] = $zpr["api_user_id"];
+        $_GET['item_key'] = $zpr['item_key'];
+        $_GET['collection_id'] = $zpr['collection_id'];
+        $_GET['tag_id'] = $zpr['tag_id'];
+        $_GET['author'] = $zpr['author'];
+        $_GET['year'] = $zpr['year'];
+        $_GET['itemtype'] = $zpr['itemtype'];
+        // $_GET['item_type'] = $item_type; // 7.3.10: REVIEW: Extra/repeated?
+        $_GET['inclusive'] = $zpr['inclusive'];
+        $_GET['style'] = $zpr['style'];
+        $_GET['limit'] = $zpr['limit'];
+        $_GET['sortby'] = $zpr['sortby'];
+        $_GET['order'] = $zpr['order'];
+        $_GET['title'] = $zpr['title'];
+        $_GET['showimage'] = $zpr['showimage'];
+        $_GET['showtags'] = $zpr['showtags'];
+        $_GET['downloadable'] = $zpr['downloadable'];
+        $_GET['shownotes'] = $zpr['shownotes'];
+        $_GET['abstracts'] = $zpr['showabstracts'];
+        $_GET['citeable'] = $zpr['citeable'];
+        $_GET['target'] = $zpr['target'];
+        $_GET['urlwrap'] = $zpr['urlwrap'];
+        $_GET['forcenumber'] = $zpr['forcenumber'];
+        $_GET['highlight'] = $zpr['highlight'];
+        $_GET['request_start'] = $request_start;
+        $_GET['request_last'] = $request_last;
+        $_GET['is_dropdown'] = $is_dropdown;
+        $_GET['maxresults'] = $maxresults;
+        $_GET['maxperpage'] = $maxperpage;
+        $_GET['maxtags'] = $maxtags;
+        $_GET['term'] = $term;
+        $_GET['update'] = $update;
+        $_GET['overwrite_last_request'] = $overwrite_last_request;
+
+        $zp_output .= "\n\t\t\t<div class=\"zp-SEO-Content\">\n";
+        $zp_output .= Zotpress_shortcode_request( $zpr, true ); // Check catche first
+        $zp_output .= "\n\t\t\t</div><!-- .zp-zp-SEO-Content -->\n";
+    }
+    $zp_output .= "\t\t</div><!-- .zp-List -->\n\t</div><!--.zp-Zotpress-->\n\n";
+
+	// Indicate that shortcode is displayed
+	$GLOBALS['zp_is_shortcode_displayed'] = true;
+
+	return $zp_output;
+}
+
 ?>
